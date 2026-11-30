@@ -44,11 +44,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "vitest run tests/e2e/",
-    "lint": "eslint src/ tests/ scripts/ --no-error-on-unmatched-pattern",
+    "lint": "eslint src/ tests/ scripts/ --no-error-on-unmatched-pattern --max-warnings 0",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build",
     "audit": "npm audit --omit=dev",
-    "prepare": "npm run build",
+    "prepare": "husky && npm run build",
     "prepack": "npm run check"
   },
   "keywords": [
@@ -89,6 +89,8 @@
     "@typescript-eslint/parser": "^8.57.2",
     "@vitest/coverage-v8": "^3.2.4",
     "eslint": "^9.36.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
     "tsup": "^8.5.0",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
@@ -96,5 +98,8 @@
   },
   "overrides": {
     "esbuild": "0.28.2"
+  },
+  "lint-staged": {
+    "{src,tests,scripts}/**/*.ts": "eslint --max-warnings 0 --no-warn-ignored"
   }
 }

@@ -68,6 +68,21 @@ for file in tsup.config.ts vitest.config.ts; do
   reset
 done
 
+# A double quote and a space reach eslint intact: the staged formatting fix lands
+# in the commit, an unstaged edit to the same file stays out of it, lint blocks.
+quoted='src/quote "q" x.ts'
+printf 'export   const quoted = 1;\n' >"$quoted"
+git add -- "$quoted"
+echo '// unstaged' >>"$quoted"
+accept 'quoted filename formatting fix'
+[ "$(git show "HEAD:$quoted")" = 'export const quoted = 1;' ] || fail 'quoted filename formatting was not committed'
+grep -q '^// unstaged$' "$quoted" || fail 'unstaged edit to quoted filename was lost'
+git checkout --quiet -- "$quoted"
+echo 'const unused = 1;' >>"$quoted"
+git add -- "$quoted"
+reject 'quoted filename lint error' "'unused' is assigned a value but never used"
+reset
+
 # Only the deletion is staged; unstaged importer edits mask it in the worktree.
 git rm --quiet src/mcp/tools.ts
 sed -i "s|$tools_import|$tools_stub|" src/mcp/server.ts tests/mcp.test.ts
@@ -92,6 +107,11 @@ git rm --quiet src/output/types.ts
 reject 'deletion of type-only import src/output/types.ts' "Cannot find module './types.js'"
 reset
 
+# Only an imported JSON module is deleted.
+git rm --quiet agents/runtime-manifest.json
+reject 'deletion of imported agents/runtime-manifest.json' "Cannot find module '../agents/runtime-manifest.json'"
+reset
+
 # Awkward filenames and multiple deletions.
 odd="src/odd name \$(x) 'q'.ts"
 echo 'export const odd = 1;' >"$odd"
@@ -105,7 +125,7 @@ accept 'multiple unimported deletions'
 [ "$(snapshots)" = "$snapshots_before" ] || fail 'index snapshot left behind'
 
 # CI runs `npm run typecheck` on a clean checkout, which sees the same breakage.
-for file in src/mcp/tools.ts src/output/types.ts; do
+for file in src/mcp/tools.ts src/output/types.ts agents/runtime-manifest.json; do
   git rm --quiet "$file"
   npm run --silent typecheck >"$tmp/out" 2>&1 && fail "CI typecheck passed without $file"
   echo "ok: CI typecheck fails without $file: $(grep -m1 'TS2307' "$tmp/out")"

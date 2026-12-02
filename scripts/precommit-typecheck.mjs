@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const typeInputs = /(\.[cm]?tsx?|^tsconfig\.json|^package\.json)$/;
+// .json covers tsconfig.json, package.json and JSON modules imported by TypeScript.
+const typeInputs = /\.([cm]?tsx?|json)$/;
 
 const git = (...args) => {
   const result = spawnSync('git', args, { encoding: 'utf8' });

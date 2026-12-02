@@ -61,18 +61,7 @@ afterEach(async () => {
 });
 
 describe('peer cli e2e', () => {
-  it('prints the top-level help output', async () => {
-    const homeDir = await makeHomeDir();
-    const result = await runPeer(['--help'], homeDir);
-
-    expect(result.exitCode).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(result.stdout).toContain('Usage: peer');
-    expect(result.stdout).toContain('quote');
-    expect(result.stdout).toContain('mcp');
-  }, 30_000);
-
-  it('runs through an installed peer bin symlink', async () => {
+  it('prints the top-level help through an installed peer bin symlink', async () => {
     const homeDir = await makeHomeDir();
     const binDir = await makeHomeDir();
     const binPath = join(binDir, 'peer');
@@ -83,6 +72,8 @@ describe('peer cli e2e', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe('');
     expect(result.stdout).toContain('Usage: peer');
+    expect(result.stdout).toContain('quote');
+    expect(result.stdout).toContain('mcp');
   }, 15_000);
 
   it('reads the package version through an installed peer bin symlink', async () => {

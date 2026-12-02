@@ -5,6 +5,7 @@ import { registerCommandTools } from '../src/mcp/tools.js';
 
 interface MockServer {
   registerTool: ReturnType<typeof vi.fn>;
+  connect: ReturnType<typeof vi.fn>;
   name?: string;
   version?: string;
 }
@@ -12,6 +13,7 @@ interface MockServer {
 const mocks = vi.hoisted(() => {
   const server: MockServer = {
     registerTool: vi.fn(),
+    connect: vi.fn(async () => undefined),
   };
 
   return {
@@ -21,6 +23,7 @@ const mocks = vi.hoisted(() => {
       server.version = options.version;
       return server;
     }),
+    transportCtor: vi.fn().mockImplementation(() => ({ kind: 'stdio-transport' })),
   };
 });
 
@@ -28,7 +31,11 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: mocks.mcpServerCtor,
 }));
 
-import { createPeerMcpServer } from '../src/mcp/server.js';
+vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
+  StdioServerTransport: mocks.transportCtor,
+}));
+
+import { createPeerMcpServer, startPeerMcpServer } from '../src/mcp/server.js';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -113,6 +120,12 @@ describe('tool registration', () => {
 });
 
 describe('mcp server lifecycle', () => {
+  it('constructs the server with the requested version and full flag', async () => {
+    createPeerMcpServer({ profile: 'full', version: '9.9.9', globalOptions: { format: 'json' } });
+    expect(mocks.mcpServerCtor).toHaveBeenCalledWith({ name: 'peer-cli', version: '9.9.9' });
+    expect(mocks.server.registerTool).toHaveBeenCalled();
+  });
+
   it('keeps the MCP launcher out of the MCP tool surface', () => {
     createPeerMcpServer({ profile: 'full', version: '1.2.3' });
     const names = mocks.server.registerTool.mock.calls.map(([name]) => name);
@@ -124,5 +137,12 @@ describe('mcp server lifecycle', () => {
     const names = mocks.server.registerTool.mock.calls.map(([name]) => name);
     expect(names).toHaveLength(14);
     expect(names.every((name) => String(name).startsWith('peer_cash_'))).toBe(true);
+  });
+
+  it('connects a stdio transport when started', async () => {
+    const server = await startPeerMcpServer({ version: '1.2.3' });
+    expect(mocks.transportCtor).toHaveBeenCalledTimes(1);
+    expect(mocks.server.connect).toHaveBeenCalledWith(expect.objectContaining({ kind: 'stdio-transport' }));
+    expect(server).toBe(mocks.server);
   });
 });

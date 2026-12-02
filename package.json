@@ -98,8 +98,5 @@
   },
   "overrides": {
     "esbuild": "0.28.2"
-  },
-  "lint-staged": {
-    "{src,tests,scripts}/**/*.ts": "eslint --max-warnings 0 --no-warn-ignored"
   }
 }

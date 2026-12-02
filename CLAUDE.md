@@ -8,6 +8,11 @@
 - `npm run test:coverage` to enforce coverage thresholds.
 - `npm run check` to run the complete publish gate.
 
+## Gates
+- `Required` CI must be green; a failed or cancelled job blocks merge. Trust CI for branch state.
+- The pre-commit hook runs staged `eslint --fix` with core formatting rules (zero warnings, restaged) plus an incremental `tsc --noEmit`. Never use `--no-verify`.
+- Prefer lint and types over tests. Unit-test real logic only, not mock-call assertions.
+
 ## Notes
 - The command registry, `src/mcp/cash.ts`, and the error catalog are runtime sources of truth. `npm run build` regenerates the agent contracts.
 - `peer mcp --profile read-only` is the default. `cash` exposes custody-separated Peer Cash tools; `full` exposes every tool.

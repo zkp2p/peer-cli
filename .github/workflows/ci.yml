@@ -3,6 +3,7 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  merge_group:
   push:
     branches: [main, 'releases/**']
   workflow_dispatch:
@@ -34,3 +35,21 @@ jobs:
             --output /dev/null --write-out '%{http_code}' \
             http://127.0.0.1:8080/health)"
           test "$status" = 200
+
+  required:
+    name: Required
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail when a required job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Required job results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              failure|cancelled) exit 1 ;;
+            esac
+          done

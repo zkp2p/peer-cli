@@ -19,9 +19,29 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Detect documentation-only edits
+        id: paths
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          base=HEAD^1
+          if [[ -n "$MERGE_GROUP_BASE" ]]; then
+            git fetch --no-tags --depth=1 origin "$MERGE_GROUP_BASE"
+            base="$MERGE_GROUP_BASE"
+          fi
+          git diff --no-renames --name-status "$base" HEAD > "$RUNNER_TEMP/changed"
+          # Only content edits qualify. Removing a file copied by Docker still needs an image build.
+          awk -F '\t' '
+            $1 != "M" || $2 !~ /^(README\.md|CHANGELOG\.md|AGENTS\.md|CLAUDE\.md|llms\.txt|deploy\/AWS\.md)$/ { runtime=1 }
+            END { print "docs_only=" (NR && !runtime ? "true" : "false") }
+          ' "$RUNNER_TEMP/changed" >> "$GITHUB_OUTPUT"
       - name: Set up Buildx
+        if: steps.paths.outputs.docs_only != 'true'
         uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
       - name: Build and check image
+        if: steps.paths.outputs.docs_only != 'true'
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83 # v6.18.0
         with:
           context: .
@@ -31,6 +51,7 @@ jobs:
           cache-from: type=gha,scope=peer-cli-ci
           cache-to: type=gha,scope=peer-cli-ci,mode=max
       - name: Check MCP health
+        if: steps.paths.outputs.docs_only != 'true'
         run: |
           runtime_file="$RUNNER_TEMP/peer-mcp-runtime.json"
           printf '%s\n' '{"NODE_ENV":"production"}' > "$runtime_file"

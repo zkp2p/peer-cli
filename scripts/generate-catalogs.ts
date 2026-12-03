@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { commandDefinitions } from '../src/commands/registry.js';
 import { buildInputSchema } from '../src/commands/framework.js';
 import { ERROR_CATALOG } from '../src/output/errors.js';
@@ -32,9 +31,6 @@ async function main(): Promise<void> {
     docs_url: null,
   }));
 
-  const toolCatalogPath = resolve('agents/tool-catalog.json');
-  const errorCatalogPath = resolve('agents/error-catalog.json');
-  const runtimeManifestPath = resolve('agents/runtime-manifest.json');
   const mcpDefinitions = commandDefinitions.filter(
     (definition) => definition.exposeInMcp !== false,
   );
@@ -78,10 +74,27 @@ async function main(): Promise<void> {
     },
   };
 
-  await mkdir(dirname(toolCatalogPath), { recursive: true });
-  await writeFile(toolCatalogPath, JSON.stringify(toolCatalog, null, 2));
-  await writeFile(errorCatalogPath, JSON.stringify(errorCatalog, null, 2));
-  await writeFile(runtimeManifestPath, JSON.stringify(runtimeManifest, null, 2));
+  const catalogs = Object.entries({
+    'agents/tool-catalog.json': toolCatalog,
+    'agents/error-catalog.json': errorCatalog,
+    'agents/runtime-manifest.json': runtimeManifest,
+  }).map(([path, value]) => [path, Buffer.from(JSON.stringify(value, null, 2))] as const);
+
+  // --check compares the committed bytes and writes nothing.
+  if (process.argv.includes('--check')) {
+    const drifted = [];
+    for (const [path, bytes] of catalogs) {
+      if (!(await readFile(path)).equals(bytes)) drifted.push(path);
+    }
+    if (drifted.length > 0) {
+      console.error(`Out of date: ${drifted.join(', ')}. Run \`npm run build\` and commit the result.`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  await mkdir('agents', { recursive: true });
+  for (const [path, bytes] of catalogs) await writeFile(path, bytes);
 }
 
 void main();

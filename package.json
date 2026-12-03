@@ -37,6 +37,7 @@
   },
   "scripts": {
     "prebuild": "tsx scripts/generate-catalogs.ts",
+    "catalogs:check": "tsx scripts/generate-catalogs.ts --check",
     "build": "tsup",
     "dev": "tsx src/cli.ts",
     "start": "node dist/cli.cjs mcp --transport http --profile read-only --host 0.0.0.0",

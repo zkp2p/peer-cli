@@ -1,7 +1,6 @@
-// `npm run check`: run lint, typecheck, coverage and tsup at once against the
-// checked-in files, then regenerate the agent catalogs as `npm run build` does.
-// Tests read the committed catalogs, so a stale one fails before generation can
-// rewrite it; src never imports them, so tsup does not depend on that order.
+// `npm run check`: run lint, typecheck, coverage, tsup and the catalog drift
+// check at once against the checked-in files. It writes no catalogs; a
+// committed catalog that differs by a byte from `npm run build` output fails.
 // Children start through this Node binary and npm's own CLI entry, which also
 // works on Windows. Each script's output prints whole when it exits. The check
 // fails if any script fails, and exits with the signal's status if cancelled.
@@ -11,12 +10,26 @@ import { constants } from 'node:os';
 const npmCli = process.env.npm_execpath;
 if (!npmCli) throw new Error('Run this through `npm run check`.');
 
+// On POSIX each script leads its own process group, so a signal to this
+// process alone still reaches every tool and worker under npm. Windows has no
+// process groups; Ctrl+C there already reaches every process on the console.
+const groups = process.platform !== 'win32';
 const children = new Set();
 let cancelled;
-for (const signal of ['SIGINT', 'SIGTERM']) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.once(signal, () => {
     cancelled = signal;
-    for (const child of children) child.kill(signal);
+    for (const child of children) {
+      if (!groups) child.kill(signal);
+      else {
+        try {
+          process.kill(-child.pid, signal);
+        } catch (error) {
+          // The group already exited and its 'close' is still queued.
+          if (error.code !== 'ESRCH') throw error;
+        }
+      }
+    }
   });
 }
 
@@ -25,6 +38,7 @@ const run = (script) =>
     const started = Date.now();
     // --ignore-scripts skips pre/post hooks, so `build` is tsup alone.
     const child = spawn(process.execPath, [npmCli, 'run', '--ignore-scripts', script], {
+      detached: groups,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     children.add(child);
@@ -40,7 +54,6 @@ const run = (script) =>
     });
   });
 
-const passed = (await Promise.all(['lint', 'typecheck', 'test:coverage', 'build'].map(run))).every(Boolean);
-const generated = passed && !cancelled && (await run('prebuild'));
+const passed = (await Promise.all(['lint', 'typecheck', 'test:coverage', 'build', 'catalogs:check'].map(run))).every(Boolean);
 // Set, never process.exit(): pending writes to a piped stdout must drain first.
-process.exitCode = cancelled ? 128 + constants.signals[cancelled] : generated ? 0 : 1;
+process.exitCode = cancelled ? 128 + constants.signals[cancelled] : passed ? 0 : 1;

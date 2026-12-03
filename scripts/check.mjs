@@ -15,22 +15,34 @@ if (!npmCli) throw new Error('Run this through `npm run check`.');
 // process groups; Ctrl+C there already reaches every process on the console.
 const groups = process.platform !== 'win32';
 const children = new Set();
+const signalScripts = (signal) => {
+  for (const child of children) {
+    if (!groups) child.kill(signal);
+    else {
+      try {
+        process.kill(-child.pid, signal);
+      } catch (error) {
+        // The group already exited and its 'close' is still queued.
+        if (error.code !== 'ESRCH') throw error;
+      }
+    }
+  }
+};
 let cancelled;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.once(signal, () => {
     cancelled = signal;
-    for (const child of children) {
-      if (!groups) child.kill(signal);
-      else {
-        try {
-          process.kill(-child.pid, signal);
-        } catch (error) {
-          // The group already exited and its 'close' is still queued.
-          if (error.code !== 'ESRCH') throw error;
-        }
-      }
-    }
+    signalScripts(signal);
   });
+}
+// Ctrl+Z stops only the terminal's foreground group, which the scripts left:
+// stop them with this process, and continue them when the shell resumes it.
+if (groups) {
+  process.on('SIGTSTP', () => {
+    signalScripts('SIGSTOP');
+    process.kill(process.pid, 'SIGSTOP');
+  });
+  process.on('SIGCONT', () => signalScripts('SIGCONT'));
 }
 
 const run = (script) =>
